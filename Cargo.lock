@@ -448,7 +448,7 @@ dependencies = [
 
 [[package]]
 name = "cf-r2-sdk"
-version = "3.2.10"
+version = "3.2.11"
 dependencies = [
  "aws-sdk-s3",
  "dotenvy",
