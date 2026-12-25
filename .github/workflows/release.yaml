@@ -102,6 +102,30 @@ jobs:
           echo '~~~~'
         } | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # The Discord webhook of the repository cannot show pending approvals.
+  # Runs next to publish, so a failure here does not stop the release.
+  notify:
+    needs: [ check, diff ]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+    - name: Tell Discord that the release waits for approval
+      continue-on-error: true
+      env:
+        DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        VERSION: ${{ needs.check.outputs.version }}
+        LATEST: ${{ needs.check.outputs.latest }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+          echo "::warning::The secret DISCORD_WEBHOOK_URL is not set"
+          exit 0
+        fi
+        jq -n --arg version "$VERSION" --arg latest "$LATEST" --arg url "$RUN_URL" '{
+          content: "**cf-r2-sdk \($version) が承認待ちです**（\($latest) → \($version)）\n差分の確認と承認: \($url)",
+          allowed_mentions: { parse: [] }
+        }' | curl -fsS --retry 3 -o /dev/null -H 'Content-Type: application/json' --data-binary @- "${DISCORD_WEBHOOK_URL%/github}"
+
   publish:
     needs: [ check, diff ]
     runs-on: ubuntu-latest
