@@ -5,24 +5,127 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  # Running this on main by hand skips the age check of the guard job.
   workflow_dispatch:
 
-env:
-  BUCKET_NAME: ${{ secrets.BUCKET_NAME }}
-  ACCESS_KEY_ID: ${{ secrets.ACCESS_KEY_ID }}
-  SECRET_ACCESS_KEY: ${{ secrets.SECRET_ACCESS_KEY }}
-  ENDPOINT_URL: ${{ secrets.ENDPOINT_URL }}
-  REGION: ${{ secrets.REGION }}
+permissions:
+  contents: read
 
 jobs:
-  test:
+  # Checks the dependencies before any of their code runs next to a secret.
+  guard:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
     - name: Install Nix
-      uses: cachix/install-nix-action@v31
+      uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+    - name: Check dependencies
+      env:
+        EVENT: ${{ github.event_name }}
+      run: |
+        case "$EVENT" in
+          pull_request) base=HEAD^1 ;;
+          # everything since the last release, as this may be released next
+          push) base=$(git describe --tags --abbrev=0) ;;
+          *) base=HEAD ;;
+        esac
+        nix shell --inputs-from . nixpkgs#cargo-audit --command python3 -I .github/scripts/guard.py "$base"
+
+  test:
+    needs: guard
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Install Nix
+      uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
       with:
         nix_path: nixpkgs=channel:nixpkgs-unstable
+    - name: Package
+      run: nix develop --command cargo package --locked
     - name: Test
-      run: nix develop --command bash -c "cargo test -- --ignored"
+      env:
+        BUCKET_NAME: ${{ secrets.BUCKET_NAME }}
+        ACCESS_KEY_ID: ${{ secrets.ACCESS_KEY_ID }}
+        SECRET_ACCESS_KEY: ${{ secrets.SECRET_ACCESS_KEY }}
+        ENDPOINT_URL: ${{ secrets.ENDPOINT_URL }}
+        REGION: ${{ secrets.REGION }}
+      run: nix develop --command cargo test --locked -- --ignored
+
+  # A release is due when the version in Cargo.toml has no tag yet.
+  plan:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      release: ${{ steps.plan.outputs.release }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Compare the version with the tags
+      id: plan
+      run: |
+        version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+        if git rev-parse -q --verify "refs/tags/$version" > /dev/null; then release=false; else release=true; fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "release=$release" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    environment: crates-io
+    concurrency: publish
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Check crates.io
+      id: published
+      run: |
+        status=$(curl -s -o /dev/null -w '%{http_code}' -A cf-r2-sdk-release "https://crates.io/api/v1/crates/cf-r2-sdk/$VERSION")
+        case "$status" in
+          200) echo "done=true" >> "$GITHUB_OUTPUT" ;;
+          404) echo "done=false" >> "$GITHUB_OUTPUT" ;;
+          *) echo "::error::crates.io returned $status"; exit 1 ;;
+        esac
+    - name: Authenticate with crates.io
+      if: steps.published.outputs.done == 'false'
+      id: auth
+      uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+    # The test job has already built the package. --no-verify keeps the code of
+    # the dependencies away from the token.
+    - name: Publish
+      if: steps.published.outputs.done == 'false'
+      env:
+        CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+      run: cargo publish --locked --no-verify
+
+  release:
+    needs: [plan, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - name: Create the GitHub release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        VERSION: ${{ needs.plan.outputs.version }}
+      run: gh release create "$VERSION" --target "$GITHUB_SHA" --title "ver. $VERSION" --generate-notes

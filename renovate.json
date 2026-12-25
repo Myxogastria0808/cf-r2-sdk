@@ -1,11 +1,46 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:base"
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
   ],
   "timezone": "Asia/Tokyo",
   "dependencyDashboard": false,
   "prConcurrentLimit": 0,
   "schedule": ["* 0 * * *"],
-  "automergeSchedule": ["* * * * 6"]
+  "automerge": true,
+  "platformAutomerge": false,
+  "automergeSchedule": ["* * * * 6"],
+  "minimumReleaseAge": "7 days",
+  "minimumReleaseAgeBehaviour": "timestamp-required",
+  "minimumReleaseAgePackageManagerSync": true,
+  "internalChecksFilter": "strict",
+  "constraints": {
+    "rust": "1.101"
+  },
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "automergeSchedule": ["at any time"],
+    "rangeStrategy": "bump",
+    "bumpVersion": "patch"
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["* 0-6 * * 6"]
+  },
+  "packageRules": [
+    {
+      "description": "Release a patch version when the requirement of a normal dependency changes. Updates of Cargo.lock alone never bump the version.",
+      "matchManagers": ["cargo"],
+      "matchDepTypes": ["dependencies"],
+      "bumpVersion": "patch"
+    },
+    {
+      "description": "Types of aws-sdk-s3 are part of the public API, so its major update is a breaking change of this crate.",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["aws-sdk-s3"],
+      "matchUpdateTypes": ["major"],
+      "bumpVersion": "major"
+    }
+  ]
 }
