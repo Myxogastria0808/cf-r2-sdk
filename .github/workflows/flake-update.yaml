@@ -1,0 +1,65 @@
+name: flake-update
+
+# Updates flake.lock every week. The update reaches main only if the test
+# workflow passes on it.
+on:
+  schedule:
+    - cron: "0 3 * * 3" # Wednesday 12:00 JST
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: flake-update
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # push the update
+      actions: write # start the test workflow
+    env:
+      BRANCH: flake-update
+      GH_TOKEN: ${{ github.token }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Install Nix
+      uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+    - name: Update flake.lock
+      id: update
+      run: |
+        nix flake update
+        if git diff --quiet -- flake.lock; then
+          echo "flake.lock is up to date"
+          exit 0
+        fi
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git commit -m "chore: update flake.lock" -- flake.lock
+        git push --force origin "HEAD:refs/heads/$BRANCH"
+        echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+    # Pushes with the token of a workflow do not start other workflows, so
+    # start the tests explicitly. Their checks allow the push to main.
+    - name: Test the update
+      if: steps.update.outputs.sha
+      env:
+        SHA: ${{ steps.update.outputs.sha }}
+      run: |
+        gh workflow run test.yaml --ref "$BRANCH"
+        for _ in $(seq 20); do
+          sleep 6
+          id=$(gh run list --workflow test.yaml --commit "$SHA" --event workflow_dispatch --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$id" ]; then break; fi
+        done
+        if [ -z "$id" ]; then echo "::error::the test workflow did not start"; exit 1; fi
+        while [ "$(gh run view "$id" --json status --jq .status)" != completed ]; do sleep 15; done
+        conclusion=$(gh run view "$id" --json conclusion --jq .conclusion)
+        echo "test run $id: $conclusion"
+        [ "$conclusion" = success ]
+    - name: Push the update to main
+      if: steps.update.outputs.sha
+      run: |
+        git push origin HEAD:refs/heads/main
+        git push origin --delete "$BRANCH"

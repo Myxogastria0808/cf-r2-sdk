@@ -23,6 +23,12 @@ Dependency updates are merged automatically. When the version in `Cargo.toml` ch
 - Updates of `Cargo.lock` alone are not released, because users of a library do not use its `Cargo.lock`.
 - A major update of `aws-sdk-s3` is a breaking change of this crate, because its types are part of the public API (`Operator::new` and `OperationError`).
 
+## Updates of `flake.lock`
+
+The [`flake-update` workflow](workflows/flake-update.yaml) runs `nix flake update` every Wednesday, separately from Renovate. It pushes the update to the branch `flake-update`, runs the `test` workflow there, and pushes the commit to `main` only if the tests pass. There is no pull request and no release. If it fails, `main` stays as it is and the next run tries again.
+
+The 7 day wait does not apply here: the inputs are updated to their latest commits.
+
 ## What `guard` rejects
 
 [`guard.py`](scripts/guard.py) runs before `test`, without secrets and without running any code of the dependencies. It rejects
