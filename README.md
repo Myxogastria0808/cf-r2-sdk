@@ -52,6 +52,10 @@ This crate is based on [cloudflare-r2-rs](https://crates.io/crates/cloudflare-r2
   Reference: https://developers.cloudflare.com/r2/examples/aws/aws-sdk-js-v3/
   </details>
 
+## Development
+
+Dependency updates and releases are automated. See [RELEASING.md](https://github.com/Myxogastria0808/cf-r2-sdk/blob/main/.github/RELEASING.md).
+
 ## Documentation
 
 https://docs.rs/cf-r2-sdk/latest/cf_r2_sdk/

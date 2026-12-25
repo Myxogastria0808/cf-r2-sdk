@@ -5,24 +5,55 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  # Running this on main by hand skips the age check of the guard job.
   workflow_dispatch:
 
-env:
-  BUCKET_NAME: ${{ secrets.BUCKET_NAME }}
-  ACCESS_KEY_ID: ${{ secrets.ACCESS_KEY_ID }}
-  SECRET_ACCESS_KEY: ${{ secrets.SECRET_ACCESS_KEY }}
-  ENDPOINT_URL: ${{ secrets.ENDPOINT_URL }}
-  REGION: ${{ secrets.REGION }}
+permissions:
+  contents: read
 
 jobs:
-  test:
+  # Checks the dependencies before any of their code runs next to a secret.
+  guard:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
     - name: Install Nix
-      uses: cachix/install-nix-action@v31
+      uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+    - name: Check dependencies
+      env:
+        EVENT: ${{ github.event_name }}
+      run: |
+        case "$EVENT" in
+          pull_request) base=HEAD^1 ;;
+          # everything since the last release, as release.yaml may publish it next
+          push) base=$(git describe --tags --abbrev=0) ;;
+          *) base=HEAD ;;
+        esac
+        nix shell --inputs-from . nixpkgs#cargo-audit --command python3 -I .github/scripts/guard.py "$base"
+
+  test:
+    needs: guard
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Install Nix
+      uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       with:
         nix_path: nixpkgs=channel:nixpkgs-unstable
+    - name: Package
+      run: nix develop --command cargo package --locked
     - name: Test
-      run: nix develop --command bash -c "cargo test -- --ignored"
+      env:
+        BUCKET_NAME: ${{ secrets.BUCKET_NAME }}
+        ACCESS_KEY_ID: ${{ secrets.ACCESS_KEY_ID }}
+        SECRET_ACCESS_KEY: ${{ secrets.SECRET_ACCESS_KEY }}
+        ENDPOINT_URL: ${{ secrets.ENDPOINT_URL }}
+        REGION: ${{ secrets.REGION }}
+      run: nix develop --command cargo test --locked -- --ignored

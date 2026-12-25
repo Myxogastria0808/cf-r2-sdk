@@ -1,0 +1,143 @@
+name: release
+
+# Publishes to crates.io when the version in Cargo.toml is not there yet.
+# The publish job waits for approval in the "crates-io" environment.
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      latest: ${{ steps.check.outputs.latest }}
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Compare the version with crates.io
+      id: check
+      run: |
+        version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+        index=$(curl -fsS --retry 3 https://index.crates.io/cf/-r/cf-r2-sdk)
+        publish=$(jq -s --arg v "$version" 'any(.[]; .vers == $v) | not' <<<"$index")
+        latest=$(jq -rs 'map(select(.yanked | not)) | last | .vers' <<<"$index")
+        {
+          echo "version=$version"
+          echo "latest=$latest"
+          echo "publish=$publish"
+        } >> "$GITHUB_OUTPUT"
+
+  # The tests use fixed object names in one bucket, so wait for the run of the
+  # test workflow for this commit instead of running them a second time.
+  tested:
+    needs: check
+    if: needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+    steps:
+    - name: Wait for the test workflow
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        for _ in $(seq 20); do
+          id=$(gh run list --workflow test.yaml --branch main --commit "$GITHUB_SHA" --json databaseId,event \
+            --jq 'map(select(.event != "pull_request")) | .[0].databaseId // empty')
+          if [ -n "$id" ]; then break; fi
+          sleep 6
+        done
+        if [ -z "$id" ]; then echo "::error::no test run for $GITHUB_SHA"; exit 1; fi
+        while [ "$(gh run view "$id" --json status --jq .status)" != completed ]; do sleep 15; done
+        conclusion=$(gh run view "$id" --json conclusion --jq .conclusion)
+        echo "test run $id: $conclusion"
+        [ "$conclusion" = success ]
+
+  # Shows the approver what changes for users (in the run summary)
+  diff:
+    needs: [ check, tested ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Diff against the latest version on crates.io
+      env:
+        VERSION: ${{ needs.check.outputs.version }}
+        LATEST: ${{ needs.check.outputs.latest }}
+      run: |
+        # --no-verify does not build, so no code of the dependencies runs
+        cargo package --locked --no-verify
+        mkdir "$RUNNER_TEMP/crates"
+        tar xzf "target/package/cf-r2-sdk-$VERSION.crate" -C "$RUNNER_TEMP/crates"
+        curl -fsS --retry 3 "https://static.crates.io/crates/cf-r2-sdk/cf-r2-sdk-$LATEST.crate" | tar xz -C "$RUNNER_TEMP/crates"
+        cd "$RUNNER_TEMP/crates"
+        {
+          echo "## Files"
+          echo '~~~~'
+          (cd "cf-r2-sdk-$VERSION" && find . -type f | sort)
+          echo '~~~~'
+          echo "## Diff: $LATEST -> $VERSION"
+          echo 'Cargo.lock and Cargo.toml.orig are left out.'
+          echo '~~~~diff'
+          diff -ruN -x Cargo.lock -x Cargo.toml.orig -x .cargo_vcs_info.json "cf-r2-sdk-$LATEST" "cf-r2-sdk-$VERSION" || [ $? = 1 ]
+          echo '~~~~'
+        } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: [ check, diff ]
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write # crates.io trusted publishing (OIDC)
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Authenticate with crates.io
+      id: auth
+      uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+    # The test workflow has already built the package. --no-verify keeps the
+    # code of the dependencies away from the token.
+    - name: Publish
+      env:
+        CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+      run: cargo publish --locked --no-verify
+
+  release:
+    needs: [ check, publish ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - name: Create the GitHub release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        VERSION: ${{ needs.check.outputs.version }}
+      run: |
+        if gh release view "$VERSION" > /dev/null 2>&1; then
+          echo "Release $VERSION already exists"
+        else
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "ver. $VERSION" --generate-notes
+        fi
