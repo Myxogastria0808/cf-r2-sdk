@@ -19,6 +19,7 @@ jobs:
     permissions:
       contents: write # push the update
       actions: write # start the test workflow
+      statuses: write # report its result
     env:
       BRANCH: flake-update
       GH_TOKEN: ${{ github.token }}
@@ -41,8 +42,9 @@ jobs:
         git push --force origin "HEAD:refs/heads/$BRANCH"
         echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
     # Pushes with the token of a workflow do not start other workflows, so
-    # start the tests explicitly. Their checks allow the push to main.
+    # start the tests explicitly.
     - name: Test the update
+      id: test
       if: steps.update.outputs.sha
       env:
         SHA: ${{ steps.update.outputs.sha }}
@@ -58,6 +60,19 @@ jobs:
         conclusion=$(gh run view "$id" --json conclusion --jq .conclusion)
         echo "test run $id: $conclusion"
         [ "$conclusion" = success ]
+        echo "url=$(gh run view "$id" --json url --jq .url)" >> "$GITHUB_OUTPUT"
+    # The ruleset of main ignores checks of workflow_dispatch runs, so report
+    # the result as commit statuses. This step runs only if the tests passed.
+    - name: Report the result
+      if: steps.update.outputs.sha
+      env:
+        SHA: ${{ steps.update.outputs.sha }}
+        URL: ${{ steps.test.outputs.url }}
+      run: |
+        for context in guard test; do
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success \
+            -f context="$context" -f target_url="$URL" -f description="Passed in the test workflow"
+        done
     - name: Push the update to main
       if: steps.update.outputs.sha
       run: |
