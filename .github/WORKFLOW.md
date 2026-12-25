@@ -8,7 +8,7 @@ Dependency updates are merged automatically. When the version in `Cargo.toml` ch
 2. The [`test` workflow](workflows/test.yaml) runs `guard`, then `test`.
 3. Renovate merges the pull request if both pass. This includes major updates.
 4. On `main`, `guard` and `test` run again. If the version in `Cargo.toml` is not on crates.io yet, the [`release` workflow](workflows/release.yaml) waits for them and shows the difference to the published version in its run summary.
-5. A maintainer checks the difference and approves the `crates-io` deployment in that run. The workflow then publishes to crates.io and creates the GitHub release.
+5. A maintainer checks the difference and approves the `crates-io` deployment in that run. Discord gets a message with the link when the approval is due. The workflow then publishes to crates.io and creates the GitHub release.
 
 ## When updates are merged
 
@@ -55,6 +55,8 @@ Renaming the workflow file or the environment breaks publishing until this is ch
 **Environment `crates-io`.** Can only be used from `main`, and needs the approval of a maintainer.
 
 **Ruleset `main`.** Requires `guard` and `test`, and forbids force pushes and deletion. Repository admins can bypass it.
+
+**Discord.** The secret `DISCORD_WEBHOOK_URL` is the webhook URL without `/github` at the end. The webhook in the repository settings cannot announce pending approvals, because Discord does not support that event. Without the secret, releases work but are not announced.
 
 **Dependabot alerts.** Enabled, because Renovate reads them to find security fixes. Dependabot itself does not open pull requests.
 
