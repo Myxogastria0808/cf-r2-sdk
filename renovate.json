@@ -5,7 +5,7 @@
     "helpers:pinGitHubActionDigests"
   ],
   "timezone": "Asia/Tokyo",
-  "dependencyDashboard": false,
+  "dependencyDashboard": { "enabled": false },
   "prConcurrentLimit": 0,
   "schedule": ["* 0 * * *"],
   "automerge": true,
@@ -20,6 +20,9 @@
   },
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
+    "labels": ["security"],
+    "automerge": true,
+    "minimumReleaseAge": null,
     "automergeSchedule": ["at any time"],
     "rangeStrategy": "bump",
     "bumpVersion": "patch"
