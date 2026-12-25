@@ -54,7 +54,7 @@ This crate is based on [cloudflare-r2-rs](https://crates.io/crates/cloudflare-r2
 
 ## Development
 
-Dependency updates and releases are automated. See [RELEASING.md](https://github.com/Myxogastria0808/cf-r2-sdk/blob/main/.github/RELEASING.md).
+Dependency updates and releases are automated. See [WORKFLOW.md](https://github.com/Myxogastria0808/cf-r2-sdk/blob/main/.github/WORKFLOW.md).
 
 ## Documentation
 
