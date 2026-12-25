@@ -12,13 +12,13 @@ Dependency updates are merged automatically. When the version in `Cargo.toml` ch
 
 ## When updates are merged
 
-| Update | Waits for | Merged on | Release prepared |
-|---|---|---|---|
-| Only `Cargo.lock` changes | 7 days after publication | Saturday | No |
-| Requirement in `[dependencies]` changes | 7 days after publication | Saturday | Yes, patch version |
-| Major update of `aws-sdk-s3` | 7 days after publication | Saturday | Yes, major version |
-| Security fix of a direct dependency | Nothing | Any day | Yes, patch version |
-| Weekly refresh of `Cargo.lock` (transitive crates) | 7 days after publication | Saturday | No |
+| Update                                             | Waits for                | Merged on | Release prepared   |
+| -------------------------------------------------- | ------------------------ | --------- | ------------------ |
+| Only `Cargo.lock` changes                          | 7 days after publication | Saturday  | No                 |
+| Requirement in `[dependencies]` changes            | 7 days after publication | Saturday  | Yes, patch version |
+| Major update of `aws-sdk-s3`                       | 7 days after publication | Saturday  | Yes, major version |
+| Security fix of a direct dependency                | Nothing                  | Any day   | Yes, patch version |
+| Weekly refresh of `Cargo.lock` (transitive crates) | 7 days after publication | Saturday  | No                 |
 
 - Updates of `Cargo.lock` alone are not released, because users of a library do not use its `Cargo.lock`.
 - A major update of `aws-sdk-s3` is a breaking change of this crate, because its types are part of the public API (`Operator::new` and `OperationError`).
@@ -43,12 +43,12 @@ Change the version in `Cargo.toml`, run `cargo update --workspace`, and push bot
 
 **Trusted Publisher.** crates.io accepts releases from this workflow without a stored API token. Registered at <https://crates.io/crates/cf-r2-sdk/settings>:
 
-| Field | Value |
-|---|---|
-| Repository owner | `Myxogastria0808` |
-| Repository name | `cf-r2-sdk` |
-| Workflow filename | `release.yaml` |
-| Environment | `crates-io` |
+| Field             | Value             |
+| ----------------- | ----------------- |
+| Repository owner  | `Myxogastria0808` |
+| Repository name   | `cf-r2-sdk`       |
+| Workflow filename | `release.yaml`    |
+| Environment       | `crates-io`       |
 
 Renaming the workflow file or the environment breaks publishing until this is changed too.
 
@@ -63,3 +63,4 @@ Renaming the workflow file or the environment breaks publishing until this is ch
 ## If a release fails
 
 Fix the cause and rerun only the failed jobs. If publishing succeeded but the GitHub release is missing, this creates only the release.
+
