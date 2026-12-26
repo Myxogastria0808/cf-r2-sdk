@@ -1,0 +1,11 @@
+pre-commit:
+  commands:
+    fmt:
+      run: cargo fmt
+      stage_fixed: true
+    lint:
+      run: cargo clippy --locked --all-targets -- -D warnings
+    build:
+      run: cargo build --locked
+    gitleaks:
+      run: gitleaks protect --staged

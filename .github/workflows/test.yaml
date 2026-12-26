@@ -35,6 +35,11 @@ jobs:
         esac
         nix shell --inputs-from . nixpkgs#cargo-audit --command python3 -I .github/scripts/guard.py "$base"
 
+  # Builds the dependencies, so it waits for guard too. It gets no secrets.
+  lefthook:
+    needs: guard
+    uses: ./.github/workflows/lefthook.yaml
+
   test:
     needs: guard
     runs-on: ubuntu-latest
