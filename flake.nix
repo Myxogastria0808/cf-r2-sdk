@@ -34,9 +34,17 @@
             buildInputs = [
               openssl
               pkg-config
+              lefthook
+              gitleaks
               (rust-bin.stable.latest.default.override { extensions = [ "rust-src" ]; })
             ];
             RUST_SRC_PATH = "${pkgs.rust.packages.stable.rustPlatform.rustLibSrc}";
+            shellHook = ''
+              # Only in the root of this repository, not where the shell is entered from
+              if [ -f lefthook.yml ] && [ -e .git ]; then
+                lefthook install >&2
+              fi
+            '';
           };
       }
     );

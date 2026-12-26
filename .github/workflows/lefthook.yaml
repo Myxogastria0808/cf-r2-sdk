@@ -1,0 +1,31 @@
+name: lefthook
+
+# Runs the hooks of lefthook.yml on all files, for commits made without them.
+# Called by test.yaml, so that its result counts as part of that workflow.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  lefthook:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # gitleaks scans the history
+          persist-credentials: false
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          nix_path: nixpkgs=channel:nixpkgs-unstable
+      - name: Run the hooks
+        run: nix develop --command lefthook run pre-commit --all-files
+      # The formatter fixes files instead of failing
+      - name: Check that the hooks changed nothing
+        run: git diff --exit-code HEAD
+      # The gitleaks hook only looks at staged changes, and there are none here
+      - name: Scan the history for secrets
+        run: nix develop --command gitleaks git --no-banner --redact

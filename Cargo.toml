@@ -16,6 +16,7 @@ exclude = [
   ".direnv/",
   ".envrc",
   ".gitignore",
+  "lefthook.yml",
 ]
 repository = "https://github.com/Myxogastria0808/cf-r2-sdk"
 documentation = "https://docs.rs/cf-r2-sdk"
