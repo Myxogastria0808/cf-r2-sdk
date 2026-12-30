@@ -5,6 +5,7 @@
 [![crate-name at docs.rs](https://docs.rs/cf-r2-sdk/badge.svg)](https://docs.rs/cf-r2-sdk)
 ![GitHub License](https://img.shields.io/github/license/Myxogastria0808/cf-r2-sdk)
 ![GitHub Release](https://img.shields.io/github/v/release/Myxogastria0808/cf-r2-sdk)
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/Myxogastria0808/cf-r2-sdk)
 
 This is the "Unofficial Cloudflare R2 SDK".
 
